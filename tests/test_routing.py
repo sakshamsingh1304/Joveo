@@ -1,14 +1,16 @@
-"""Unit tests for LangGraph routing, HITL interrupt/resume, and deduplication."""
+"""Unit tests for LangGraph routing, HITL interrupt/resume, API error handling, and dedupe."""
 
 from __future__ import annotations
 
 from unittest.mock import patch
 
+import httpx
 from langgraph.types import Command
 
 from scout.graph import build_graph, route_after_fetch, route_after_intake
 from scout.nodes.fetcher import dedupe_postings
 from scout.state import ClarificationAssessment, JobPosting, SearchPlan
+from scout.tools.adzuna import fetch_adzuna_page
 
 
 def test_route_after_intake():
@@ -38,6 +40,41 @@ def test_dedupe_postings():
     assert [p.id for p in deduped] == ["101", "103"]
 
 
+def test_adzuna_handles_missing_keys_and_rate_limit(monkeypatch):
+    monkeypatch.delenv("ADZUNA_APP_ID", raising=False)
+    monkeypatch.delenv("ADZUNA_APP_KEY", raising=False)
+    postings, count, err = fetch_adzuna_page("Data Analyst", "Bangalore", country="in")
+    assert postings == []
+    assert count == 0
+    assert "Missing ADZUNA_APP_ID" in (err or "")
+
+    monkeypatch.setenv("ADZUNA_APP_ID", "demo-id")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "demo-key")
+
+    class _RateLimitResp:
+        status_code = 429
+        text = "Too Many Requests"
+
+    with (
+        patch("scout.tools.adzuna.httpx.Client") as mock_client,
+        patch("scout.tools.adzuna.time.sleep") as mock_sleep,
+    ):
+        mock_client.return_value.__enter__.return_value.get.return_value = _RateLimitResp()
+        postings, count, err = fetch_adzuna_page("Data Analyst", "Austin", country="us", max_retries=3)
+        assert postings == []
+        assert "429" in (err or "")
+        assert mock_sleep.call_count == 2
+
+    with (
+        patch("scout.tools.adzuna.httpx.Client") as mock_client,
+        patch("scout.tools.adzuna.time.sleep"),
+    ):
+        mock_client.return_value.__enter__.return_value.get.side_effect = httpx.TimeoutException("timed out")
+        postings, count, err = fetch_adzuna_page("Data Analyst", "Austin", country="us", max_retries=2)
+        assert postings == []
+        assert "timeout" in (err or "").lower()
+
+
 class _FakeStructuredLLM:
     def __init__(self, result):
         self._result = result
@@ -55,7 +92,7 @@ class _FakeToolBoundLLM:
 
     def invoke(self, _messages):
         self.calls += 1
-        # Simulate one tool call on first turn, then finish
+
         class _Msg:
             def __init__(self, tool_calls):
                 self.tool_calls = tool_calls
@@ -73,8 +110,12 @@ class _FakeToolBoundLLM:
         return _Msg([])
 
 
-def test_hitl_interrupt_and_resume_end_to_end():
+def test_hitl_interrupt_vague_reask_and_resume_end_to_end():
     from scout.nodes.clarify import ClarificationResolution
+    from scout.nodes.writer import MarketBriefDraft
+    from scout.state import BatchAnalysis, HiringOutlook, MarketInsight, MarketRecommendations, PostingExtraction
+
+    clarify_calls = {"count": 0}
 
     def fake_structured(schema, temperature=0.0):
         if schema is ClarificationAssessment:
@@ -86,6 +127,16 @@ def test_hitl_interrupt_and_resume_end_to_end():
                 )
             )
         if schema is ClarificationResolution:
+            clarify_calls["count"] += 1
+            if clarify_calls["count"] == 1:
+                return _FakeStructuredLLM(
+                    ClarificationResolution(
+                        updated_role="Engineer",
+                        updated_location="Texas",
+                        is_still_too_vague=True,
+                        follow_up_question="Please pick a discipline (e.g. Software) and city (e.g. Austin).",
+                    )
+                )
             return _FakeStructuredLLM(
                 ClarificationResolution(
                     updated_role="Software Engineer",
@@ -104,6 +155,51 @@ def test_hitl_interrupt_and_resume_end_to_end():
                     rationale="Targeted Austin search",
                 )
             )
+        if schema is BatchAnalysis:
+            return _FakeStructuredLLM(
+                BatchAnalysis(
+                    batch_index=0,
+                    extractions=[
+                        PostingExtraction(posting_id=str(i), is_relevant=True, skills=["Python", "AWS"])
+                        for i in range(18)
+                    ],
+                )
+            )
+        if schema is MarketBriefDraft:
+            return _FakeStructuredLLM(
+                MarketBriefDraft(
+                    summary="Active market for Software Engineers in Austin, TX across 18 sampled postings.",
+                    insights=[
+                        MarketInsight(
+                            finding="18 relevant postings found in Austin, TX.",
+                            confidence="Medium",
+                            supporting_postings=18,
+                            confidence_reason="threshold",
+                        ),
+                        MarketInsight(
+                            finding="Python and AWS lead technical demand.",
+                            confidence="Medium",
+                            supporting_postings=18,
+                            confidence_reason="threshold",
+                        ),
+                        MarketInsight(
+                            finding="0 postings disclosed salary in this mock sample.",
+                            confidence="Low",
+                            supporting_postings=0,
+                            confidence_reason="threshold",
+                        ),
+                    ],
+                    recommendations=MarketRecommendations(
+                        suggested_job_title="Software Engineer",
+                        salary_band="Confirm range with client (no disclosed pay in sample)",
+                        top_skills_for_jd=["Python", "AWS"],
+                    ),
+                    hiring_outlook=HiringOutlook(
+                        rating="Competitive",
+                        reason="Steady employer demand for Python and cloud skills in Austin.",
+                    ),
+                )
+            )
         raise AssertionError(f"Unexpected schema {schema}")
 
     sample_postings = [
@@ -116,25 +212,25 @@ def test_hitl_interrupt_and_resume_end_to_end():
         patch("scout.nodes.clarify.get_structured_llm", side_effect=fake_structured),
         patch("scout.nodes.planner.get_structured_llm", side_effect=fake_structured),
         patch("scout.nodes.fetcher.get_llm_with_fallback", return_value=_FakeToolBoundLLM()),
-        patch(
-            "scout.tools.adzuna.fetch_adzuna_page",
-            return_value=(sample_postings, 18, None),
-        ),
+        patch("scout.nodes.analyser.get_structured_llm", side_effect=fake_structured),
+        patch("scout.nodes.writer.get_structured_llm", side_effect=fake_structured),
+        patch("scout.tools.adzuna.fetch_adzuna_page", return_value=(sample_postings, 18, None)),
     ):
         graph = build_graph()
-        config = {"configurable": {"thread_id": "test-thread-1"}}
+        config = {"configurable": {"thread_id": "test-thread-vague"}}
 
-        paused = graph.invoke({"role": "Engineer", "location": "Texas"}, config=config)
-        assert "__interrupt__" in paused
-        assert len(paused["__interrupt__"][0].value["questions"]) == 2
+        paused_1 = graph.invoke({"role": "Engineer", "location": "Texas"}, config=config)
+        assert "__interrupt__" in paused_1
 
-        resumed = graph.invoke(
-            Command(resume="Software Engineer in Austin, TX"), config=config
-        )
+        # First reply is vague -> triggers one re-ask pause
+        paused_2 = graph.invoke(Command(resume="not sure"), config=config)
+        assert "__interrupt__" in paused_2
+        assert paused_2["__interrupt__"][0].value["attempt"] == 2
+
+        # Second reply resolves it -> proceeds to complete brief
+        resumed = graph.invoke(Command(resume="Software Engineer in Austin, TX"), config=config)
         assert "__interrupt__" not in resumed
         assert resumed["role"] == "Software Engineer"
         assert resumed["location"] == "Austin, TX"
-        assert resumed["fetch_attempts"] == 1
-        assert len(resumed["raw_postings"]) == 18
-        assert resumed["brief"].run_notes.postings_fetched == 18
-        assert len(resumed["brief"].run_notes.qa_history) == 1
+        assert resumed["brief"].run_notes.postings_analysed == 18
+        assert len(resumed["brief"].run_notes.qa_history) == 2

@@ -95,10 +95,12 @@ class MarketMetrics(BaseModel):
 
     total_fetched: int
     relevant_count: int
+    filtered_out_count: int = 0
     recent_7d_count: int
     recent_30d_count: int
     top_employers: list[dict[str, Any]] = Field(default_factory=list)
     disclosed_pay_count: int
+    predicted_pay_count: int = 0
     disclosed_pay_pct: float
     currency: str
     salary_period: str = "annual"

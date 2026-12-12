@@ -11,7 +11,7 @@ graph TD
     __start__([__start__]) --> intake(intake)
     intake -. clear=False .-> clarify(clarify)
     intake -. clear=True .-> plan_search(plan_search)
-    clarify -. vague & attempts<2 .-> clarify
+    clarify -. "vague & attempts<2" .-> clarify
     clarify -. resolved .-> plan_search
     plan_search --> fetch_postings(fetch_postings)
     fetch_postings -. "<15 & retries<=2" .-> broaden_search(broaden_search)

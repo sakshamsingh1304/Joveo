@@ -93,6 +93,18 @@ python main.py --role "Engineer" --location "Texas" --out-dir samples/ambiguous_
 python main.py --role "Backend Engineer" --location "London" --seniority "Senior" --work-mode "hybrid" --currency "GBP"
 ```
 
+### Run the Web UI (Streamlit)
+```bash
+pip install -e ".[ui]"
+streamlit run app.py
+```
+
+### Deploy on Streamlit Community Cloud (Free)
+1. Push this repo to a public GitHub repository.
+2. Go to [share.streamlit.io](https://share.streamlit.io/) → **Create app** → select your repo, branch `main`, and main file path `app.py`.
+3. Under **Advanced settings → Secrets**, paste your `.env` keys (`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `GOOGLE_API_KEY`, `GROQ_API_KEY`, `PRIMARY_MODEL`, `FALLBACK_MODEL`).
+4. Click **Deploy** to get a live public URL that handles the HITL `interrupt()` pause and `Command(resume=...)` across browser reruns.
+
 ### Run Tests (offline, mocked LLM & Adzuna)
 ```bash
 pytest -v

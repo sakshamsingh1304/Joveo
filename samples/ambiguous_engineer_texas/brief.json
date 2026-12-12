@@ -1,0 +1,55 @@
+{
+  "role": "Software Engineer",
+  "location": "Austin, TX",
+  "summary": "The Senior Software Engineer market in Austin, TX features strong hiring volume with 87 relevant active postings and robust pay transparency at 100 percent. Compensation spans a median salary of 160,403.20 USD with top skills heavily centered on Distributed Systems. Leading employers like Oracle and Elastic are actively driving competition in this region.",
+  "insights": [
+    {
+      "finding": "There is strong open demand for Senior Software Engineers in Austin with 87 relevant postings, including 30 posted in the last 7 days.",
+      "confidence": "High",
+      "supporting_postings": 87,
+      "confidence_reason": "87 relevant postings analysed (>= 30 threshold)."
+    },
+    {
+      "finding": "Compensation transparency is exceptional with 87 postings disclosing pay, revealing a median salary of 160,403.20 USD and a 75th percentile of 188,500.00 USD.",
+      "confidence": "High",
+      "supporting_postings": 87,
+      "confidence_reason": "87 postings disclosed salary (>= 15 threshold)."
+    },
+    {
+      "finding": "Distributed Systems is the dominant required technical skill, appearing in 23 postings representing 26.4 percent of the relevant market.",
+      "confidence": "Medium",
+      "supporting_postings": 23,
+      "confidence_reason": "23 relevant postings analysed (10-29 moderate sample band)."
+    }
+  ],
+  "recommendations": {
+    "suggested_job_title": "Senior Software Engineer",
+    "salary_band": "134,715.61 USD - 188,500.00 USD",
+    "top_skills_for_jd": [
+      "Distributed Systems",
+      "Java",
+      "Backend Development",
+      "Software Engineering",
+      "SaaS"
+    ]
+  },
+  "hiring_outlook": {
+    "rating": "Competitive",
+    "reason": "High active posting volume from major tech players like Oracle and Elastic creates strong competition for Senior Software Engineering talent in Austin."
+  },
+  "run_notes": {
+    "qa_history": [
+      {
+        "questions": "What specific engineering discipline are you looking for (e.g., Software, Mechanical, Civil)? | Could you specify a target city or metro area in Texas, or is a remote role preferred? | What level of seniority are you targeting for this position?",
+        "answer": "Software Engineer, Austin TX, Senior level"
+      }
+    ],
+    "postings_fetched": 91,
+    "postings_analysed": 87,
+    "fetch_attempts": 1,
+    "assumptions": [
+      "67 of 87 salary figures are Adzuna-predicted estimates rather than employer-stated pay."
+    ],
+    "api_notes": "Fetch cycle 1: collected 91 unique postings."
+  }
+}

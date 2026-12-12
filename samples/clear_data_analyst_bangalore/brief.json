@@ -1,0 +1,49 @@
+{
+  "role": "Data Analyst",
+  "location": "Bangalore",
+  "summary": "The Bangalore market for Data Analyst roles exhibits strong demand with 78 relevant postings and 25 openings in the last 7 days. Compensation data is available in 6 postings, indicating a median salary of 1275000.0 INR annually. Top required skills include Data Analysis, Data Science, and SQL.",
+  "insights": [
+    {
+      "finding": "There is a robust volume of open demand with 78 relevant postings captured over the recent period.",
+      "confidence": "High",
+      "supporting_postings": 78,
+      "confidence_reason": "78 relevant postings analysed (>= 30 threshold)."
+    },
+    {
+      "finding": "Compensation transparency is limited, with only 6 postings disclosing pay, showing a median salary of 1275000.0 INR and a 75th percentile of 1562500.0 INR.",
+      "confidence": "Medium",
+      "supporting_postings": 6,
+      "confidence_reason": "6 postings disclosed salary (5-14 partial evidence band)."
+    },
+    {
+      "finding": "Data Analysis and Data Science are the most frequently requested skills, appearing in 9 and 8 postings respectively.",
+      "confidence": "High",
+      "supporting_postings": 78,
+      "confidence_reason": "78 relevant postings analysed (>= 30 threshold)."
+    }
+  ],
+  "recommendations": {
+    "suggested_job_title": "Data Analyst",
+    "salary_band": "1100000.0 - 1562500.0 INR annual",
+    "top_skills_for_jd": [
+      "Data Analysis",
+      "Data Science",
+      "SQL",
+      "Data Analytics",
+      "Artificial Intelligence",
+      "Data Quality"
+    ]
+  },
+  "hiring_outlook": {
+    "rating": "Competitive",
+    "reason": "High active volume of 78 postings combined with broad skill requirements creates a competitive sourcing environment."
+  },
+  "run_notes": {
+    "qa_history": [],
+    "postings_fetched": 79,
+    "postings_analysed": 78,
+    "fetch_attempts": 1,
+    "assumptions": [],
+    "api_notes": "Fetch cycle 1: collected 79 unique postings."
+  }
+}

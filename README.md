@@ -28,7 +28,7 @@ START ──▶ intake ──[clear?]──▶ no ──▶ clarify (interrupt /
 - **Numbers computed in Python, not by the LLM:** Counts, recency windows (7d / 30d), pay disclosure rate, hourly/monthly-to-annual normalization, median, and middle 50% (P25–P75) are computed deterministically in `src/scout/nodes/analyser.py`. The LLM is used strictly for ambiguity triage, tool orchestration, relevance/skill extraction, and writing client-ready prose.
 - **Per-node tool buffer:** The Adzuna `@tool` (`search_adzuna_jobs`) returns a compact JSON summary to the tool-calling model while appending full `JobPosting` objects to a per-node buffer. This prevents long job descriptions from flooding the tool-calling loop's context window.
 - **Batched extraction (> 200 postings):** Postings are split into batches of up to 150 whenever total volume exceeds 200, extracted via Pydantic `BatchAnalysis`, canonicalized via `SKILL_ALIASES` (e.g., `Postgres` → `PostgreSQL`), and counted at most once per posting.
-- **Primary + Fallback LLM:** Configured via `.with_fallbacks(...)` in `src/scout/config.py`, supporting Google Gemini, OpenAI, and Anthropic.
+- **Primary + Fallback LLM:** Configured via `.with_fallbacks(...)` in `src/scout/config.py`, supporting Google Gemini (`gemini-3.5-flash-lite`), Groq (`openai/gpt-oss-120b`), OpenAI, and Anthropic.
 
 ---
 
@@ -48,7 +48,7 @@ Every insight in the brief carries a `High`, `Medium`, or `Low` confidence tag e
 ### 1. Prerequisites
 - Python `3.11+`
 - Free **Adzuna API** credentials (`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`) from [developer.adzuna.com](https://developer.adzuna.com/)
-- At least one LLM API key (`GOOGLE_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY`)
+- At least one LLM API key (`GOOGLE_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY`)
 
 ### 2. Install
 ```bash
@@ -70,8 +70,8 @@ Fill in your keys in `.env` (never commit `.env`):
 ADZUNA_APP_ID=your_adzuna_app_id
 ADZUNA_APP_KEY=your_adzuna_app_key
 GOOGLE_API_KEY=your_google_api_key
-# Optional second key for cross-provider fallback:
-OPENAI_API_KEY=your_openai_api_key
+# Optional second key for free cross-provider fallback:
+GROQ_API_KEY=your_groq_api_key
 ```
 
 ---

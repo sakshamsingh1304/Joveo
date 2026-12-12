@@ -67,7 +67,18 @@ def _build_chat_model(spec: str, temperature: float = 0.0) -> BaseChatModel:
             api_key=os.getenv("ANTHROPIC_API_KEY"),
             temperature=temperature,
         )
-    raise ValueError(f"Unsupported LLM provider '{provider}'. Use gemini, openai, or anthropic.")
+    if provider == "groq":
+        from langchain_openai import ChatOpenAI
+
+        return ChatOpenAI(
+            model=model_name,
+            api_key=os.getenv("GROQ_API_KEY"),
+            base_url="https://api.groq.com/openai/v1",
+            temperature=temperature,
+        )
+    raise ValueError(
+        f"Unsupported LLM provider '{provider}'. Use gemini, groq, openai, or anthropic."
+    )
 
 
 def resolve_model_specs() -> tuple[str, str]:
@@ -79,7 +90,9 @@ def resolve_model_specs() -> tuple[str, str]:
 
     available: list[tuple[str, str]] = []
     if os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"):
-        available.append(("gemini:gemini-2.5-flash", "gemini:gemini-2.0-flash"))
+        available.append(("gemini:gemini-3.5-flash-lite", "gemini:gemini-3-flash-preview"))
+    if os.getenv("GROQ_API_KEY"):
+        available.append(("groq:openai/gpt-oss-120b", "groq:openai/gpt-oss-20b"))
     if os.getenv("OPENAI_API_KEY"):
         available.append(("openai:gpt-4o-mini", "openai:gpt-4o"))
     if os.getenv("ANTHROPIC_API_KEY"):
@@ -87,7 +100,7 @@ def resolve_model_specs() -> tuple[str, str]:
 
     if not available:
         raise RuntimeError(
-            "No LLM API key found. Set GOOGLE_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env."
+            "No LLM API key found. Set GOOGLE_API_KEY, GROQ_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env."
         )
 
     primary = explicit_primary or available[0][0]

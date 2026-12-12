@@ -80,7 +80,7 @@ def confidence_for_count(
 def _enforce_insight_confidence(
     insights: list[MarketInsight], metrics: MarketMetrics
 ) -> list[MarketInsight]:
-    """Guardrail ensuring insight confidence tags strictly match our code thresholds."""
+    """Guardrail ensuring insight supporting counts and confidence tags match code thresholds."""
     checked: list[MarketInsight] = []
     for ins in insights:
         text_lower = ins.finding.lower()
@@ -88,11 +88,7 @@ def _enforce_insight_confidence(
             kw in text_lower
             for kw in ("salary", "pay", "compensation", "median", "disclos", "band", "iqr")
         )
-        expected_count = metrics.disclosed_pay_count if is_pay else metrics.relevant_count
-        supporting = ins.supporting_postings if ins.supporting_postings <= expected_count else expected_count
-        if supporting == 0 and expected_count > 0:
-            supporting = expected_count
-
+        supporting = metrics.disclosed_pay_count if is_pay else metrics.relevant_count
         conf, reason = confidence_for_count(
             supporting, kind="salary" if is_pay else "volume"
         )

@@ -234,3 +234,106 @@ def test_hitl_interrupt_vague_reask_and_resume_end_to_end():
         assert resumed["location"] == "Austin, TX"
         assert resumed["brief"].run_notes.postings_analysed == 18
         assert len(resumed["brief"].run_notes.qa_history) == 2
+
+
+def test_broaden_and_retry_loop_executes_max_two_retries():
+    from scout.nodes.writer import MarketBriefDraft
+    from scout.state import BatchAnalysis, HiringOutlook, MarketInsight, MarketRecommendations, PostingExtraction
+
+    few_postings = [
+        JobPosting(id=str(i), title="Embedded Rust Engineer", company=f"Co {i}", location="Boise, ID")
+        for i in range(4)
+    ]
+
+    def fake_structured(schema, temperature=0.0):
+        if schema is ClarificationAssessment:
+            return _FakeStructuredLLM(
+                ClarificationAssessment(is_clear=True, reason="Specific role and city.", questions=[])
+            )
+        if schema is SearchPlan:
+            return _FakeStructuredLLM(
+                SearchPlan(
+                    title_variants=["Embedded Rust Engineer"],
+                    location_query="Boise, ID",
+                    country_code="us",
+                    max_days_old=30,
+                    target_postings=50,
+                )
+            )
+        if schema is BatchAnalysis:
+            return _FakeStructuredLLM(
+                BatchAnalysis(
+                    batch_index=0,
+                    extractions=[
+                        PostingExtraction(posting_id=str(i), is_relevant=True, skills=["Rust", "C"])
+                        for i in range(4)
+                    ],
+                )
+            )
+        if schema is MarketBriefDraft:
+            return _FakeStructuredLLM(
+                MarketBriefDraft(
+                    summary="Thin niche market with 4 postings after broadening.",
+                    insights=[
+                        MarketInsight(
+                            finding="Only 4 relevant postings found.",
+                            confidence="High",  # enforced down to Low by writer guardrail
+                            supporting_postings=4,
+                            confidence_reason="placeholder",
+                        ),
+                        MarketInsight(
+                            finding="0 postings disclosed salary.",
+                            confidence="High",
+                            supporting_postings=0,
+                            confidence_reason="placeholder",
+                        ),
+                        MarketInsight(
+                            finding="Rust and C lead extracted skills.",
+                            confidence="High",
+                            supporting_postings=4,
+                            confidence_reason="placeholder",
+                        ),
+                    ],
+                    recommendations=MarketRecommendations(
+                        suggested_job_title="Embedded Rust Engineer",
+                        salary_band="Insufficient salary data",
+                        top_skills_for_jd=["Rust", "C"],
+                    ),
+                    hiring_outlook=HiringOutlook(
+                        rating="Hard to fill",
+                        reason="Very small sample of 4 postings even after broadening search.",
+                    ),
+                )
+            )
+        raise AssertionError(f"Unexpected schema {schema}")
+
+    with (
+        patch("scout.nodes.intake.get_structured_llm", side_effect=fake_structured),
+        patch("scout.nodes.planner.get_structured_llm", side_effect=fake_structured),
+        patch("scout.nodes.fetcher.get_llm_with_fallback", return_value=_FakeToolBoundLLM()),
+        patch("scout.nodes.analyser.get_structured_llm", side_effect=fake_structured),
+        patch("scout.nodes.writer.get_structured_llm", side_effect=fake_structured),
+        patch("scout.tools.adzuna.fetch_adzuna_page", return_value=(few_postings, 4, None)),
+    ):
+        graph = build_graph()
+        config = {"configurable": {"thread_id": "test-thread-broaden"}}
+        final = graph.invoke({"role": "Embedded Rust Engineer", "location": "Boise, ID"}, config=config)
+
+        assert final["fetch_attempts"] == 3  # 1 initial + 2 retries
+        assert final["brief"].run_notes.fetch_attempts == 3
+        assert all(ins.confidence == "Low" for ins in final["brief"].insights)
+        assert any("Retry 1" in a for a in final["brief"].run_notes.assumptions)
+        assert any("Retry 2" in a for a in final["brief"].run_notes.assumptions)
+        assert any("exhausting 2 broaden-and-retry" in a for a in final["brief"].run_notes.assumptions)
+
+
+def test_structured_llm_uses_fallback_when_primary_fails():
+    from langchain_core.runnables import RunnableLambda
+
+    primary = RunnableLambda(lambda _x: (_ for _ in ()).throw(RuntimeError("Primary 429")))
+    fallback = RunnableLambda(lambda _x: ClarificationAssessment(is_clear=True, reason="ok", questions=[]))
+
+    chain = primary.with_fallbacks([fallback])
+    res = chain.invoke("Role: Data Analyst, Location: Bangalore")
+    assert res.is_clear is True
+
